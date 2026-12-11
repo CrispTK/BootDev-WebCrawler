@@ -1,5 +1,11 @@
 import unittest
-from crawl import normalize_url, get_heading_from_html, get_first_paragraph_from_html
+from crawl import (
+    normalize_url, 
+    get_heading_from_html, 
+    get_first_paragraph_from_html,
+    get_urls_from_html,
+    get_images_from_html
+)
 
 class TestCrawl(unittest.TestCase):
     def test_normalize_url1(self):
@@ -75,6 +81,56 @@ class TestCrawl(unittest.TestCase):
         </body></html>"""
         actual = get_first_paragraph_from_html(input_body)
         expected = "Just another test"
+        self.assertEqual(actual, expected)
+    
+    def test_get_urls_from_html_absolute1(self):
+        input_url = "https://crawler-test.com"
+        input_body = '<html><body><a href="https://crawler-test.com"><span>Boot.dev</span></a></body></html>'
+        actual = get_urls_from_html(input_body, input_url)
+        expected = ["https://crawler-test.com"]
+        self.assertEqual(actual, expected)
+
+    def test_get_urls_from_html_absolute2(self):
+        input_url = "https://boot.dev"
+        input_body = """<html><body>
+            <p>Was wondering what to add here...</p>
+            <p>Haven't seen you in a while!</p>
+            <p>Oh by the way, check this out! <a href="https://boot.dev">Boot.dev</a></p>
+        </body></html>"""
+        actual = get_urls_from_html(input_body, input_url)
+        expected = ["https://boot.dev"]
+        self.assertEqual(actual, expected)
+    
+    def test_get_urls_from_html_absolute3(self):
+        input_url = "https://www.youtube.com"
+        input_body = """
+        <html><title>YouTube</title>
+        <body><a href="https://www.youtube.com"><span>Youtube</span></a>
+        </body></html>
+        """
+        actual = get_urls_from_html(input_body, input_url)
+        expected = ["https://www.youtube.com"]
+        self.assertEqual(actual, expected)
+
+    def test_get_images_from_html_relative1(self):
+        input_url = "https://crawler-test.com"
+        input_body = '<html><body><img src="/logo.png" alt="Logo"></body></html>'
+        actual = get_images_from_html(input_body, input_url)
+        expected = ["https://crawler-test.com/logo.png"]
+        self.assertEqual(actual, expected)
+    
+    def test_get_images_from_html_relative2(self):
+        input_url = "https://boot.dev"
+        input_body = '<html><body><img src="/logo.jpg" alt="Logo"></body></html>'
+        actual = get_images_from_html(input_body, input_url)
+        expected = ["https://boot.dev/logo.jpg"]
+        self.assertEqual(actual, expected)
+    
+    def test_get_images_from_html_relative3(self):
+        input_url = "https://www.giffun.com"
+        input_body = '<html><body><img src="/funny.gif" alt="Logo"></body></html>'
+        actual = get_images_from_html(input_body, input_url)
+        expected = ["https://www.giffun.com/funny.gif"]
         self.assertEqual(actual, expected)
 
 if __name__ == "__main__":

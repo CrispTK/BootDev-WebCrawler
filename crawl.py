@@ -20,3 +20,17 @@ def get_first_paragraph_from_html(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     p_tag = soup.find("p")
     return p_tag.get_text(strip=True) if isinstance(p_tag, Tag) else ""
+
+def get_urls_from_html(html, base_url):
+    url_list = []
+    soup = BeautifulSoup(html, "html.parser")
+    for link in soup.find_all("a"):
+        url_list.append(link.get("href"))
+    return url_list
+
+def get_images_from_html(html, base_url):
+    url_list = []
+    soup = BeautifulSoup(html, "html.parser")
+    for image in soup.find_all("img"):
+        url_list.append(f"{base_url}{image.get("src")}")
+    return url_list
