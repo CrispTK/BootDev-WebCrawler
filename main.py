@@ -3,6 +3,7 @@ import asyncio
 import sys
 
 from crawl import crawl_site_async
+from json_report import write_json_report
 
 
 # Parses CLI settings, runs the crawler, and prints a summary of its pages.
@@ -39,8 +40,7 @@ async def main() -> None:
 
     print(f"Found {len(page_data)} pages:")
 
-    for page in page_data.values():
-        print(f"- {page['url']}: {len(page['outgoing_links'])} outgoing links")
+    write_json_report(page_data)
 
 
 # Runs the CLI when this file is executed directly.
