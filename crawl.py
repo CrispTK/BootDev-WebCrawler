@@ -7,6 +7,8 @@ from bs4 import BeautifulSoup, Tag
 import asyncio
 import aiohttp
 
+
+# Defines the information collected for each crawled page.
 class PageData(TypedDict):
     url: str
     heading: str
@@ -14,6 +16,8 @@ class PageData(TypedDict):
     outgoing_links: list[str]
     image_urls: list[str]
 
+
+# Normalizes a URL so equivalent paths can be deduplicated.
 def normalize_url(url: str) -> str:
     parsed_url = urlsplit(url)
     full_path = f"{parsed_url.netloc}{parsed_url.path}"
@@ -21,12 +25,14 @@ def normalize_url(url: str) -> str:
     return full_path.lower()
 
 
+# Gets the first H1 heading, or the first H2 if there is no H1.
 def get_heading_from_html(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
     h_tag = soup.find("h1") or soup.find("h2")
     return h_tag.get_text(strip=True) if isinstance(h_tag, Tag) else ""
 
 
+# Gets the first paragraph from main, or from the document if main is absent.
 def get_first_paragraph_from_html(html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
 
@@ -39,6 +45,7 @@ def get_first_paragraph_from_html(html: str) -> str:
     return first_p.get_text(strip=True) if isinstance(first_p, Tag) else ""
 
 
+# Extracts links from HTML and resolves them against the page URL.
 def get_urls_from_html(html: str, base_url: str) -> list[str]:
     urls = []
     soup = BeautifulSoup(html, "html.parser")
@@ -58,6 +65,7 @@ def get_urls_from_html(html: str, base_url: str) -> list[str]:
     return urls
 
 
+# Extracts image sources from HTML and resolves them against the page URL.
 def get_images_from_html(html: str, base_url: str) -> list[str]:
     image_urls = []
     soup = BeautifulSoup(html, "html.parser")
@@ -77,6 +85,7 @@ def get_images_from_html(html: str, base_url: str) -> list[str]:
     return image_urls
 
 
+# Collects the supported page fields from HTML.
 def extract_page_data(html: str, page_url: str) -> PageData:
     return {
         "url": page_url,
@@ -86,7 +95,10 @@ def extract_page_data(html: str, page_url: str) -> PageData:
         "image_urls": get_images_from_html(html, page_url),
     }
 
+
+# Manages the state and concurrent requests for a site crawl.
 class AsyncCrawler():
+    # Initializes crawler state and concurrency/page limits.
     def __init__(self, base_url: str, max_concurrency: int, max_pages: int):
         self.base_url = base_url
         self.base_domain = urlsplit(base_url).netloc
@@ -100,13 +112,16 @@ class AsyncCrawler():
         self.should_stop = False
         self.all_tasks = set()
 
+    # Opens an HTTP session when entering the crawler context.
     async def __aenter__(self):
         self.session = aiohttp.ClientSession()
         return self
 
+    # Closes the HTTP session when leaving the crawler context.
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         await self.session.close()
 
+    # Atomically marks a URL visited unless it is duplicate or the page limit is reached.
     async def add_page_visit(self, normalized_url):
         async with self.lock:
             if self.should_stop:
@@ -120,6 +135,7 @@ class AsyncCrawler():
             self.visited.add(normalized_url)
             return True
 
+    # Fetches a URL and verifies that the response contains HTML.
     async def get_html(self, url: str) -> str:
         try:
             async with self.session.get(url) as response:
@@ -135,6 +151,7 @@ class AsyncCrawler():
         except aiohttp.ClientError as e:
             raise Exception(f"network error while fetching {url}: {e}")
     
+    # Fetches a page, extracts its data, and schedules same-site links for crawling.
     async def crawl_page(
         self,
         base_url: str,
@@ -194,10 +211,13 @@ class AsyncCrawler():
             if current_task is not None:
                 self.all_tasks.discard(current_task)
     
+    # Starts the crawl at the base URL and returns the collected page data.
     async def crawl(self):
         await self.crawl_page(self.base_url, self.base_url, self.page_data)
         return self.page_data
 
+
+# Runs a crawl with the configured concurrency and page limits.
 async def crawl_site_async(
     base_url: str,
     max_concurrency: int = 3,

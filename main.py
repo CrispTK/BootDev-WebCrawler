@@ -5,6 +5,7 @@ import sys
 from crawl import crawl_site_async
 
 
+# Parses CLI settings, runs the crawler, and prints a summary of its pages.
 async def main() -> None:
     args = sys.argv[1:]
 
@@ -42,5 +43,6 @@ async def main() -> None:
         print(f"- {page['url']}: {len(page['outgoing_links'])} outgoing links")
 
 
+# Runs the CLI when this file is executed directly.
 if __name__ == "__main__":
     asyncio.run(main())
