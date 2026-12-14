@@ -1,5 +1,11 @@
+import asyncio
+from contextlib import redirect_stdout
+from io import StringIO
 import unittest
+from unittest.mock import patch
 from crawl import (
+    AsyncCrawler,
+    crawl_site_async,
     normalize_url, 
     get_heading_from_html, 
     get_first_paragraph_from_html,
@@ -151,6 +157,101 @@ class TestCrawl(unittest.TestCase):
             "image_urls": ["https://crawler-test.com/image1.jpg"],
         }
         self.assertEqual(actual, expected)
+
+
+class TestAsyncCrawler(unittest.IsolatedAsyncioTestCase):
+    async def test_crawl_site_async_passes_settings_to_crawler(self):
+        crawler_settings = {}
+
+        class FakeCrawler:
+            def __init__(self, base_url, max_concurrency, max_pages):
+                crawler_settings.update(
+                    base_url=base_url,
+                    max_concurrency=max_concurrency,
+                    max_pages=max_pages,
+                )
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc_val, exc_tb):
+                return None
+
+            async def crawl(self):
+                return {}
+
+        with patch("crawl.AsyncCrawler", FakeCrawler):
+            page_data = await crawl_site_async("https://example.com", 7, 75)
+
+        self.assertEqual(page_data, {})
+        self.assertEqual(
+            crawler_settings,
+            {
+                "base_url": "https://example.com",
+                "max_concurrency": 7,
+                "max_pages": 75,
+            },
+        )
+
+    async def test_add_page_visit_stops_at_max_pages(self):
+        crawler = AsyncCrawler(
+            "https://example.com",
+            max_concurrency=2,
+            max_pages=1,
+        )
+        self.assertTrue(await crawler.add_page_visit("example.com"))
+
+        output = StringIO()
+        with redirect_stdout(output):
+            self.assertFalse(await crawler.add_page_visit("example.com/next"))
+            self.assertFalse(await crawler.add_page_visit("example.com/another"))
+
+        self.assertTrue(crawler.should_stop)
+        self.assertEqual(len(crawler.visited), 1)
+        self.assertEqual(
+            output.getvalue(),
+            "Reached maximum number of pages to crawl.\n",
+        )
+
+    async def test_crawl_waits_for_started_fetch_after_page_limit(self):
+        fetch_started = asyncio.Event()
+        release_fetch = asyncio.Event()
+        limit_reached = asyncio.Event()
+
+        class DelayedCrawler(AsyncCrawler):
+            async def add_page_visit(self, normalized_url):
+                result = await super().add_page_visit(normalized_url)
+                if self.should_stop:
+                    limit_reached.set()
+                return result
+
+            async def get_html(self, url):
+                if url == self.base_url:
+                    return (
+                        '<a href="/first">first</a>'
+                        '<a href="/second">second</a>'
+                    )
+                fetch_started.set()
+                await release_fetch.wait()
+                return "<html><body></body></html>"
+
+        crawler = DelayedCrawler(
+            "https://example.com",
+            max_concurrency=2,
+            max_pages=2,
+        )
+        crawl_task = asyncio.create_task(crawler.crawl())
+        try:
+            await asyncio.wait_for(fetch_started.wait(), timeout=1)
+            await asyncio.wait_for(limit_reached.wait(), timeout=1)
+            self.assertFalse(crawl_task.done())
+        finally:
+            release_fetch.set()
+
+        await crawl_task
+        self.assertEqual(len(crawler.page_data), 2)
+        self.assertFalse(crawler.all_tasks)
+
 
 if __name__ == "__main__":
     unittest.main()
